@@ -95,15 +95,15 @@ export default Service.extend({
         );
 
         items.push(EmberObject.create({
-          name: item.name ?? name,
+          name: this.atomic ? item.name : name,
           type: type,
           isBinary: isBinary,
           isFolder: isFolder,
           size: item['Content-Length'] ?? null,
           path: path + name,
           etag: item['ETag'],
-          canEdit: item.canEdit ?? true,
-          canDelete: item.canDelete ?? true,
+          canEdit: !this.atomic || item.canEdit,
+          canDelete: !this.atomic || item.canDelete,
           childrenPath: item.childrenPath
         }));
       });

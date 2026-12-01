@@ -28,8 +28,8 @@ export default Controller.extend({
   documents: computed('currentListing.[]', function () {
     if (isEmpty(this.get('currentListing'))) { return []; }
 
-    return this.get('currentListing')
-               .filter(item => item.canDelete && !item.isFolder);
+    return this.get('currentListing').filter(item =>
+      !item.path.endsWith('/') && (!this.storage.atomic || item.canDelete));
   }),
 
   currentListingContainsDocuments: computed('documents.[]', function () {

@@ -13,6 +13,7 @@ export default Component.extend({
 
   fileLoaded: false,
   uploadingChanges: false,
+  saveError: null,
 
   showEditor: null,
   hideEditor: not('showEditor'),
