@@ -1,13 +1,9 @@
 import { strict as assert } from 'node:assert';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
 
 const bundle = readFileSync(process.argv[2] || 'atomic/inspektor-0.2.0.js', 'utf8');
 const fixture = readFileSync(new URL('./drive-inspector-fixture.mjs', import.meta.url), 'utf8');
-const dir = mkdtempSync(join(tmpdir(), 'inspektor-browser-'));
 
 async function checkView() {
   const { store, core, document: subject, file, events } = inspectorFixture();
@@ -55,28 +51,33 @@ async function checkView() {
   }
 }
 
+const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const csp = "default-src 'none'; script-src 'nonce-inspektor'; style-src 'unsafe-inline'; img-src data: blob:; media-src data:; connect-src 'none'";
   const js = `${bundle}\n${fixture}\n(${checkView.toString()})();`.replace(/<\/script/gi, '<\\/script');
   const frame = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}">
       <div id="root"></div><script type="module" nonce="inspektor">${js}</script>`;
-  const page = join(dir, 'index.html');
-  writeFileSync(page, `<!doctype html><iframe sandbox="allow-scripts"></iframe><output>Waiting for Inspektor</output>
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  await page.setContent(`<!doctype html><iframe sandbox="allow-scripts"></iframe><output></output>
     <script>
     const frame = document.querySelector('iframe');
     window.addEventListener('message', ({source, data}) => {
       if (source === frame.contentWindow) document.querySelector('output').textContent = data.result;
     });
-    frame.srcdoc = ${JSON.stringify(frame).replaceAll('<', '\\u003c')};
     </script>`);
-  const output = execFileSync(process.env.CHROME_BIN || 'google-chrome', [
-    '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
-    '--virtual-time-budget=12000', '--dump-dom', `--user-data-dir=${join(dir, 'profile')}`,
-    pathToFileURL(page).href,
-  ], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 45_000 });
-  const result = output.match(/<output>([\s\S]*?)<\/output>/)?.[1];
-  assert.equal(result, 'PASS');
+  await page.locator('iframe').evaluate((iframe, markup) => { iframe.srcdoc = markup; }, frame);
+  try {
+    await page.waitForFunction(() => document.querySelector('output').textContent, null, { timeout: 10_000 });
+  } catch (error) {
+    throw new Error(`Inspektor iframe did not report a result. ${errors.join(' ')}`, { cause: error });
+  }
+  assert.equal(await page.locator('output').textContent(), 'PASS');
   console.log('Inspektor iframe browser check passed');
 } finally {
-  rmSync(dir, { recursive: true, force: true });
+  await browser.close();
 }
