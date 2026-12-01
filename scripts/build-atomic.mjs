@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,7 +27,17 @@ try {
     .map(name => readFileSync(join(dist, 'assets', name), 'utf8'))
     .join('\n');
 
-  const declarations = { INSPEKTOR_CONFIG: config, INSPEKTOR_STYLES: css, INSPEKTOR_SCRIPTS: scripts };
+  const iconDir = join(dist, 'img', 'file-icons');
+  const icons = Object.fromEntries(readdirSync(iconDir).filter(name => name.endsWith('.svg')).map(name => {
+    const base64 = readFileSync(join(iconDir, name)).toString('base64');
+    return [name, `data:image/svg+xml;base64,${base64}`];
+  }));
+  const declarations = {
+    INSPEKTOR_CONFIG: config,
+    INSPEKTOR_STYLES: css,
+    INSPEKTOR_SCRIPTS: scripts,
+    INSPEKTOR_ICONS: icons,
+  };
   const globals = Object.entries(declarations).map(([name, value]) => `const ${name} = ${JSON.stringify(value)};\n`);
   const entry = readFileSync('drive/entry.mjs', 'utf8').replace(/^import .*\n/, '');
   const adapter = readFileSync('drive/inspector.mjs', 'utf8').replace('export async', 'async');

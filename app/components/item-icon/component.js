@@ -7,6 +7,7 @@ export default Component.extend({
   attributeBindings: ['src:src'],
 
   type: null,
+  icons: null,
 
   isFolder: function() {
     return this.get('type') === 'folder';
@@ -27,7 +28,7 @@ export default Component.extend({
       }
     }
 
-    return prefix + filename;
+    return this.icons?.[filename] || prefix + filename;
   }.property()
 
 });

@@ -29,5 +29,7 @@ export async function view({ root, store }) {
   const app = App.create({ ...options, rootElement: root, autoboot: false });
   app.register('atomic:inspector', inspector, { instantiate: false });
   app.inject('service:storage', 'atomicInspector', 'atomic:inspector');
+  app.register('atomic:icons', INSPEKTOR_ICONS, { instantiate: false });
+  app.inject('component:item-icon', 'icons', 'atomic:icons');
   await app.visit('/');
 }

@@ -29,6 +29,7 @@ async function checkView() {
     await find('#app-container aside');
     if (doc.querySelector('#remotestorage-widget')) throw new Error('Remote storage widget loaded');
     if (!doc.querySelector('#app-container').classList.contains('connected')) throw new Error('Storage did not connect');
+    await waitFor(() => doc.querySelector('.listing img.item-icon')?.naturalWidth > 0, 'embedded file icon');
     await clickListing('Projects');
     await clickListing('Empty folder');
     await waitFor(() => doc.querySelector('.breadcrumb-nav').textContent.includes('Empty folder'), 'empty-folder breadcrumb');
@@ -45,17 +46,17 @@ async function checkView() {
     await waitFor(() => events.some(([kind, id]) => kind === 'open' && id === subject), 'native navigation');
     (await find('.source-link button')).click();
     await waitFor(() => events.some(([kind, url]) => kind === 'external' && url.endsWith('/inspektor')), 'host-mediated source link');
-    parent.postMessage({ result: 'PASS' }, '*');
+    window.parent.postMessage({ result: 'PASS' }, '*');
   } catch (error) {
-    parent.postMessage({ result: error.stack || error.message }, '*');
+    window.parent.postMessage({ result: error.stack || error.message }, '*');
   }
 }
 
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await chromium.launch();
 try {
   const csp = "default-src 'none'; script-src 'nonce-inspektor'; style-src 'unsafe-inline'; img-src data: blob:; media-src data:; connect-src 'none'";
   const js = `${bundle}\n${fixture}\n(${checkView.toString()})();`.replace(/<\/script/gi, '<\\/script');
-  const frame = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}">
+  const frame = `<!doctype html>
       <div id="root"></div><script type="module" nonce="inspektor">${js}</script>`;
   const page = await browser.newPage();
   const errors = [];
@@ -63,20 +64,26 @@ try {
   page.on('console', message => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.setContent(`<!doctype html><iframe sandbox="allow-scripts"></iframe><output></output>
+  const host = 'http://atomic.test';
+  await page.route(`${host}/inspektor`, route => route.fulfill({ contentType: 'text/html', headers: {
+    'content-security-policy': csp,
+  }, body: frame }));
+  await page.route(`${host}/`, route => route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+    <iframe src="/inspektor" sandbox="allow-scripts"></iframe><output></output>
     <script>
     const frame = document.querySelector('iframe');
     window.addEventListener('message', ({source, data}) => {
       if (source === frame.contentWindow) document.querySelector('output').textContent = data.result;
     });
-    </script>`);
-  await page.locator('iframe').evaluate((iframe, markup) => { iframe.srcdoc = markup; }, frame);
+    </script>` }));
+  await page.goto(`${host}/`);
   try {
     await page.waitForFunction(() => document.querySelector('output').textContent, null, { timeout: 10_000 });
   } catch (error) {
     throw new Error(`Inspektor iframe did not report a result. ${errors.join(' ')}`, { cause: error });
   }
   assert.equal(await page.locator('output').textContent(), 'PASS');
+  assert.deepEqual(errors, []);
   console.log('Inspektor iframe browser check passed');
 } finally {
   await browser.close();
