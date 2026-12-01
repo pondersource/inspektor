@@ -67,6 +67,10 @@ Make use of the many generators for code, try `ember help generate` for more det
 * `npm run build` (development)
 * `npm run build-prod` (production)
 
+### Atomic Drive bundle
+
+`npm run build-atomic` packages the Ember interface and its Atomic Drive storage adapter as `atomic/inspektor-0.2.0.js`. The hosted build and the Drive bundle share the templates and styles. The Drive bundle uses the host's session and resource picker. It edits and deletes rows in the app's own table and opens other resources in Atomic for changes. Inline file previews require the host's `store.files.read` capability. The app displays file resource metadata when that capability is unavailable.
+
 ### Deploying
 
 GitHub Actions tests and deploys the production build from `master` to GitHub Pages.

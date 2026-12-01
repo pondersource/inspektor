@@ -1,19 +1,16 @@
+import connect from 'inspektor/utils/storage-connection';
 import EmberObject from '@ember/object';
 import Service from '@ember/service';
 import { computed, observer } from '@ember/object';
 import { isEmpty } from '@ember/utils';
 import { later } from '@ember/runloop';
 import { Promise } from 'rsvp';
-import RemoteStorage from 'remotestoragejs';
-import { inspectionModule } from '@pondersource/rs-apps';
-import storageApiKeys from '../config/storage-providers';
-import { configureProviderRedirects } from '../utils/provider-redirects';
-import Widget from 'remotestorage-widget';
 import simpleContentType from 'inspektor/utils/simple-content-type';
 
 export default Service.extend({
 
   rs: null,
+  atomic: false,
   widget: null,
   connecting: true,
   connected: false,
@@ -24,70 +21,12 @@ export default Service.extend({
   rootListing: null,
 
   setup: function() {
-    RemoteStorage.Atomic.loadSDK = window.loadPonderSourceAtomicSDK;
-    const rs = new RemoteStorage({
-      cache: false
-    });
-
-    rs.addModule(inspectionModule(rs));
-    rs.access.claim('*', 'rw');
-
-
-    rs.setApiKeys(storageApiKeys);
-    configureProviderRedirects(rs, '/connect');
-
-    const widget = new Widget(rs, {
-      solidProviders: { allowAnyProvider: true },
-      skipInitial: true
-    });
-
-    // Attach widget to DOM
-    widget.attach();
-
-    rs.on('ready', () => {
-      console.debug('rs.on ready');
-      // this.set('connecting', false);
-    });
-
-    rs.on('connected', () => {
-      console.debug('rs.on connected');
-      this.set('connecting', false);
-      this.set('connected', true);
-      this.set('userAddress', this.get('rs').remote.userAddress);
-    });
-
-    rs.on('not-connected', () => {
-      console.debug('rs.on not-connected');
-      this.set('connecting', false);
-      this.set('connected', false);
-    });
-
-    rs.on('disconnected', () => {
-      console.debug('rs.on disconnected');
-      this.set('connecting', false);
-      this.set('connected', false);
-    });
-
-    rs.on('connecting', () => {
-      console.debug('rs.on connecting');
-      this.set('connecting', true);
-      this.set('connected', false);
-    });
-
-    rs.on('authing', () => {
-      console.debug('rs.on authing');
-      this.set('connecting', true);
-      this.set('connected', false);
-    });
-
-    this.set('rs', rs);
-    this.set('widget', widget);
-    this.set('client', rs.inspection);
+    connect(this);
   }.on('init'),
 
   connectedChange: observer('connected', function() {
     if (this.get('connected')) {
-      this.fetchRootListing();
+      if (!this.atomic) this.fetchRootListing();
     } else {
       this.clearLocalData();
     }
@@ -101,7 +40,7 @@ export default Service.extend({
   },
 
   fetchRootListing() {
-    this.fetchListing('').then(items => {
+    return this.fetchListing('').then(items => {
       this.set('rootListing', items.sortBy('name'));
     });
   },
@@ -156,13 +95,16 @@ export default Service.extend({
         );
 
         items.push(EmberObject.create({
-          name: name,
+          name: item.name ?? name,
           type: type,
           isBinary: isBinary,
           isFolder: isFolder,
           size: item['Content-Length'] ?? null,
           path: path + name,
-          etag: item['ETag']
+          etag: item['ETag'],
+          canEdit: item.canEdit ?? true,
+          canDelete: item.canDelete ?? true,
+          childrenPath: item.childrenPath
         }));
       });
 

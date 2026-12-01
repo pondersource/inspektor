@@ -6,7 +6,7 @@ module.exports = function(environment) {
     modulePrefix: 'inspektor',
     environment,
     rootURL: '/',
-    locationType: 'auto',
+    locationType: process.env.INSPEKTOR_ATOMIC === 'true' ? 'none' : 'auto',
     EmberENV: {
       FEATURES: {
         // Here you can enable experimental features on an ember canary build

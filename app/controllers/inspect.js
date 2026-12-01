@@ -15,7 +15,13 @@ export default Controller.extend({
   queryParams: ['path'],
 
   // documentIsEditable: computed.not('model.documentMetaData.isBinary'),
-  documentIsEditable: alias('documentIsJSON'),
+  documentIsEditable: computed('documentIsJSON', 'model.documentMetaData.canEdit', function() {
+    return this.documentIsJSON && this.get('model.documentMetaData.canEdit');
+  }),
+
+  canOpenInAtomic: alias('storage.client.canOpen'),
+  canDelete: alias('model.documentMetaData.canDelete'),
+  childrenPath: alias('model.documentMetaData.childrenPath'),
 
   documentShowEditor: false,
   documentHideEditor: computed.not('documentShowEditor'),
@@ -58,16 +64,26 @@ export default Controller.extend({
       this.toggleProperty('metadataHidden');
     },
 
-    deleteItem () {
-      if (window.confirm('Delete?')) {
-        this.get('storage.client')
-            .remove(this.get('path')).then(() => {
-              this.transitionToRoute('index', {
-                queryParams: {
-                  path: this.get('currentDirPath') || null
-                }
-              });
-            });
+    async openInAtomic() {
+      try {
+        await this.storage.client.openResource(this.path);
+      } catch (error) {
+        this.application.set('error', error.message);
+      }
+    },
+
+    async deleteItem() {
+      const client = this.get('storage.client');
+      try {
+        const confirmed = this.storage.atomic ? await client.confirm('Delete?') : window.confirm('Delete?');
+        if (!confirmed) return;
+        await client.remove(this.path);
+        await this.storage.fetchRootListing();
+        this.transitionToRoute('index', {
+          queryParams: { path: this.get('currentDirPath') || null }
+        });
+      } catch (error) {
+        this.application.set('error', error.message);
       }
     }
 

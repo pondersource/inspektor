@@ -1,4 +1,9 @@
-<span class="username">{{username}}</span>
-<br><span class="host">{{host}}</span>
+{{#if atomic}}
+  <span class="username">{{userAddress}}</span>
+  <br><span class="host">Atomic Drive</span>
+{{else}}
+  <span class="username">{{username}}</span>
+  <br><span class="host">{{host}}</span>
 
-{{#link-to "disconnect" class="disconnect"}}disconnect{{/link-to}}
+  {{#link-to "disconnect" class="disconnect"}}disconnect{{/link-to}}
+{{/if}}
