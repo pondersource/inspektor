@@ -10,7 +10,7 @@ export function inspectorFixture() {
   const document = folder + '/notes';
   const row = table + '/notes';
   const file = folder + '/preview';
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNIZWD4DwACmAFlkpy+jQAAAABJRU5ErkJggg==';
   const rows = new Map();
   function put(subject, title, parent, types, extras = {}) {
     rows.set(subject, {
@@ -30,7 +30,7 @@ export function inspectorFixture() {
   put(file, 'Preview', folder, [classes + 'File'], {
     [core + 'filename']: 'preview.png',
     [core + 'mimetype']: 'image/png',
-    [core + 'filesize']: 68,
+    [core + 'filesize']: 70,
   });
   const events = [];
   function resource(subject) {

@@ -38,7 +38,7 @@ async function checkView() {
     await waitFor(() => doc.querySelector('.breadcrumb-nav').textContent.includes('Empty folder'), 'empty-folder breadcrumb');
     Array.from(doc.querySelectorAll('.breadcrumb-nav a')).find(el => el.textContent === 'Projects').click();
     await clickListing('preview.png');
-    await waitFor(() => doc.querySelector('.file-preview img')?.complete, 'loaded image');
+    await waitFor(() => doc.querySelector('.file-preview img')?.naturalWidth === 1, 'loaded image');
     if (!events.some(([kind, id]) => kind === 'read' && id === file)) throw new Error('Preview did not come from Atomic');
     (await find('.choose-resource')).click();
     await waitFor(() => doc.querySelector('#json-tree-view')?.textContent.includes('Notes'), 'JSON tree');
