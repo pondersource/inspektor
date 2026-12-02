@@ -1,14 +1,26 @@
 <div id="app-container" class={{connectedClass}}>
   <aside>
     {{#if connected}}
-      {{account-info userAddress=userAddress}}
+      {{account-info userAddress=userAddress atomic=atomic}}
+      {{#if canPick}}
+        <button type="button" class="choose-resource" {{action "chooseResource"}}>Choose a resource</button>
+      {{/if}}
       {{categories-nav categories=categories}}
     {{/if}}
   </aside>
   <main>
+    {{#if error}}<p role="alert">{{error}}</p>{{/if}}
     {{outlet}}
     <footer class="source-link">
-      <a href="https://github.com/pondersource/inspektor">Inspektor source code</a>
+      {{#if atomic}}
+        {{#if canChooseExternal}}
+          <button type="button" {{action "openSource"}}>Inspektor source code</button>
+        {{else}}
+          <span>Inspektor source code · {{sourceUrl}}</span>
+        {{/if}}
+      {{else}}
+        <a href={{sourceUrl}}>Inspektor source code</a>
+      {{/if}}
     </footer>
   </main>
 </div>

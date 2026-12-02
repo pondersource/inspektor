@@ -13,6 +13,7 @@ export default Component.extend({
 
   fileLoaded: false,
   uploadingChanges: false,
+  saveError: null,
 
   showEditor: null,
   hideEditor: not('showEditor'),
@@ -52,7 +53,7 @@ export default Component.extend({
 
     this.previewPath = path;
     this.revokeObjectURL();
-    this.setProperties({ fileLoaded: false, fileContent: null, loadFailed: false });
+    this.setProperties({ fileLoaded: false, fileContent: null, loadFailed: false, saveError: null });
     if (this.get('isUnknownBinary')) {
       this.set('fileLoaded', true);
       return;
@@ -66,7 +67,13 @@ export default Component.extend({
         : await storage.get('client').getFile(path);
       if (this.isDestroying || this.previewPath !== path) { return; }
       if (isMedia) {
-        this.set('objectURL', window.URL.createObjectURL(file));
+        if (storage.atomic && (this.get('isAudio') || this.get('isVideo'))) {
+          const url = await this.mediaDataURL(file);
+          if (this.isDestroying || this.previewPath !== path) { return; }
+          this.set('objectURL', url);
+        } else {
+          this.set('objectURL', window.URL.createObjectURL(file));
+        }
       } else {
         // Dropbox's rs.js adapter already parses JSON download responses.
         // Keep the preview's source text consistent with other backends.
@@ -83,10 +90,20 @@ export default Component.extend({
     }
   },
 
+  mediaDataURL(file) {
+    // Atomic's frame permits embedded media data and blob images.
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  },
+
   revokeObjectURL() {
     const url = this.get('objectURL');
     if (url) {
-      window.URL.revokeObjectURL(url);
+      if (url.startsWith('blob:')) window.URL.revokeObjectURL(url);
       this.set('objectURL', null);
     }
   },
@@ -185,7 +202,7 @@ export default Component.extend({
 
       if (this.get('isJSON') && this.get('jsonShowTree')) {
         const content = JSON.stringify(this.get('jsonTreeView.value'));
-        this.set('uploadingChanges', true);
+        this.setProperties({ uploadingChanges: true, saveError: null });
 
         this.get('storage.client')
             .storeFile('application/json', path, content)
@@ -196,7 +213,7 @@ export default Component.extend({
                 showEditor: false
               });
             }).catch(err => {
-              alert('Failed to update the file. Check the console for more info.');
+              this.set('saveError', err.message || 'Failed to update the file.');
               console.error(err);
             }).finally(() => {
               this.set('uploadingChanges', false);

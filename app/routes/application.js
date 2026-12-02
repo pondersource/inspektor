@@ -7,6 +7,7 @@ export default Route.extend(BodyClassMixin, {
   storage: service(),
 
   beforeModel () {
+    if (this.storage.atomic) return this.storage.fetchRootListing();
     this.get('storage.rs').on('error', (error) => {
       console.debug('rs.on error', error);
       if (error.name === 'Unauthorized') {

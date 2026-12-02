@@ -12,6 +12,7 @@
   "repository": "https://github.com/pondersource/inspektor",
   "scripts": {
     "build": "ember build",
+    "build-atomic": "node scripts/build-atomic.mjs",
     "build-prod": "ember build --environment production && npm run update-version-file",
     "start": "ember server",
     "test": "ember test",

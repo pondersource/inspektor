@@ -17,5 +17,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: node --test acceptance/atomic-view.test.cjs
+      - run: node --test acceptance/atomic-view.test.cjs acceptance/drive-inspector.test.mjs
+      - run: npm run build-atomic
+      - run: npm install --no-save --ignore-scripts playwright@1.61.1
+      - run: npx playwright install chromium --only-shell
+      - run: node acceptance/drive-inspector-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inspektor-atomic-view
+          path: atomic/inspektor-0.2.0.js
       - run: npm run build-prod
+  real-atomic-host:
+    needs: test
+    uses: pondersource/unhosted-app-test-suite/.github/workflows/atomic.yml@588cdc57fb431d5add91e5f2ba7cfb447f5467d3
+    with:
+      artifact: inspektor-atomic-view
+      bundle: inspektor-0.2.0.js
+      spec: acceptance/atomic-real-host.spec.ts

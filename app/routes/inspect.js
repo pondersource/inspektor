@@ -27,7 +27,7 @@ export default Route.extend({
     const split = path.lastIndexOf('/') + 1;
     const parentDirPath = path.slice(0, split);
     const listing = await this.get('storage').fetchListing(parentDirPath);
-    const documentMetaData = listing.find(item => item.name === path.slice(split));
+    const documentMetaData = listing.find(item => item.path === path);
     if (documentMetaData && documentMetaData.type === 'application/octet-stream') {
       await this.get('storage').resolveDocumentType(documentMetaData);
     }
@@ -49,7 +49,7 @@ export default Route.extend({
   setupController(controller, model) {
     this._super(controller, model);
 
-    if (isEmpty(this.get('storage.categories')) && this.get('storage.connected')) {
+    if (!this.storage.atomic && isEmpty(this.get('storage.categories')) && this.get('storage.connected')) {
       this.get('storage').fetchRootListing();
     }
 

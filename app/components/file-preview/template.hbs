@@ -27,6 +27,7 @@
   {{/if}}
 
   {{#if showEditor}}
+    {{#if saveError}}<p role="alert">{{saveError}}</p>{{/if}}
     <div class="actions">
       <button {{action "saveChanges"}}
               disabled={{uploadingChanges}}
