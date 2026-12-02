@@ -28,59 +28,9 @@ jobs:
           path: atomic/inspektor-0.2.0.js
       - run: npm run build-prod
   real-atomic-host:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
     needs: test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: inspektor-atomic-view
-          path: candidate
-      - uses: actions/checkout@v4
-        with:
-          repository: ontola/atomic-server
-          ref: 4b6b44ace0c6aecc04492567f46816eb244e009a
-          path: atomic-host
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: atomic-host/browser/package.json
-          run_install: false
-      - name: Install host build prerequisites
-        working-directory: atomic-host
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libssl-dev clang libclang-dev cmake protobuf-compiler
-          rustup show
-          rustup target add wasm32-unknown-unknown
-          cargo install cargo-run-bin --locked
-      - name: Run real host acceptance
-        working-directory: atomic-host/browser
-        env:
-          INSPEKTOR_BUNDLE: ${{ github.workspace }}/candidate/inspektor-0.2.0.js
-          HUSKY: '0'
-          CARGO_BUILD_JOBS: '2'
-        run: |
-          test -s "$INSPEKTOR_BUNDLE"
-          cp ../../acceptance/atomic-real-host.spec.ts e2e/tests/inspektor-real-host.spec.ts
-          pnpm test-e2e:local inspektor-real-host.spec.ts --workers=1 --retries=0
-      - name: Print host build failure
-        if: failure()
-        shell: bash
-        run: |
-          find atomic-host/.e2e-runs -name build-server.log -exec tail -n 150 {} \\; || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          include-hidden-files: true
-          name: inspektor-real-host-diagnostics
-          path: |
-            atomic-host/.e2e-runs/**/report.json
-            atomic-host/.e2e-runs/**/run.json
-            atomic-host/.e2e-runs/**/results/
-            atomic-host/.e2e-runs/**/*.log
-          if-no-files-found: warn
+    uses: pondersource/unhosted-app-test-suite/.github/workflows/atomic.yml@706231ee151d25fe88c2eceac684a35d0b0f0879
+    with:
+      artifact: inspektor-atomic-view
+      bundle: inspektor-0.2.0.js
+      spec: acceptance/atomic-real-host.spec.ts
