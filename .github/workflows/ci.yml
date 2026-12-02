@@ -29,7 +29,7 @@ jobs:
       - run: npm run build-prod
   real-atomic-host:
     needs: test
-    uses: pondersource/unhosted-app-test-suite/.github/workflows/atomic.yml@706231ee151d25fe88c2eceac684a35d0b0f0879
+    uses: pondersource/unhosted-app-test-suite/.github/workflows/atomic.yml@588cdc57fb431d5add91e5f2ba7cfb447f5467d3
     with:
       artifact: inspektor-atomic-view
       bundle: inspektor-0.2.0.js
