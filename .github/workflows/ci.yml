@@ -68,9 +68,15 @@ jobs:
           test -s "$INSPEKTOR_BUNDLE"
           cp ../../acceptance/atomic-real-host.spec.ts e2e/tests/inspektor-real-host.spec.ts
           pnpm test-e2e:local inspektor-real-host.spec.ts --workers=1 --retries=0
+      - name: Print host build failure
+        if: failure()
+        shell: bash
+        run: |
+          find atomic-host/.e2e-runs -name build-server.log -exec tail -n 150 {} \\; || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          include-hidden-files: true
           name: inspektor-real-host-diagnostics
           path: |
             atomic-host/.e2e-runs/**/report.json
