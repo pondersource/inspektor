@@ -28,12 +28,12 @@ export default Controller.extend({
   documents: computed('currentListing.[]', function () {
     if (isEmpty(this.get('currentListing'))) { return []; }
 
-    return this.get('currentListing')
-               .reject(item => item.path.substr(-1) === '/');
+    return this.get('currentListing').filter(item =>
+      !item.path.endsWith('/') && (!this.storage.atomic || item.canDelete));
   }),
 
   currentListingContainsDocuments: computed('documents.[]', function () {
-    return isPresent(this.get('documents'));
+    return isPresent(this.get('documents')) && (!this.storage.atomic || this.storage.client.canRemoveMany);
   }),
 
   documentCount: computed('documents.[]', function () {
@@ -60,23 +60,23 @@ export default Controller.extend({
 
   actions: {
 
-    deleteDocuments () {
-      const documentCount = this.get('documentCount');
-      const msg = `Delete all ${documentCount} documents/files in the current directory?`;
-      if (! window.confirm(msg)) { return false; }
-
+    async deleteDocuments() {
       const client = this.get('storage.client');
+      const message = this.storage.atomic
+        ? `Delete ${this.documentCount} editable documents/files in the current directory?`
+        : `Delete all ${this.documentCount} documents/files in the current directory?`;
+      try {
+        const confirmed = this.storage.atomic ? await client.confirm(message) : window.confirm(message);
+        if (!confirmed) return;
 
-      let promises = this.get('documents').map(item => {
-        console.debug('removing ' + item.path);
-        return client.remove(item.path);
-      });
-
-      all(promises).then(() => {
-        this.transitionToRoute('index', {
-          queryParams: { path: this.get('parentDir') }
-        });
-      });
+        const paths = this.documents.map(item => item.path);
+        if (this.storage.atomic) await client.removeMany(paths);
+        else await all(paths.map(path => client.remove(path)));
+        await this.storage.fetchRootListing();
+        this.transitionToRoute('index', { queryParams: { path: this.get('parentDir') } });
+      } catch (error) {
+        this.application.set('error', error.message);
+      }
     }
 
   }

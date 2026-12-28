@@ -24,7 +24,7 @@ export default Route.extend({
   model(params) {
     let path = params.path;
 
-    if (isEmpty(params.path)) { return null; }
+    if (isEmpty(params.path) || (this.storage.atomic && path === '/')) { return null; }
 
     if (path.substr(-1) !== '/') { path += '/'; }
 
@@ -38,11 +38,11 @@ export default Route.extend({
     this._super(controller, model);
     controller.set('currentDirPath', model ? model.currentDirPath : null);
 
-    if (isEmpty(this.get('storage.categories')) && this.get('storage.connected')) {
+    if (!this.storage.atomic && isEmpty(this.get('storage.categories')) && this.get('storage.connected')) {
       this.get('storage').fetchRootListing();
     }
 
-    if (isPresent(model)) {
+    if (!this.storage.atomic && isPresent(model)) {
       if (isEmpty(model.currentListing)) {
         this.transitionTo('index', {
           queryParams: { path: controller.get('parentDir') }

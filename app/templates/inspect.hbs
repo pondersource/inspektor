@@ -52,8 +52,17 @@
       </div>
       {{/if}}
     {{/if}}
-    <button class="delete" title="Delete"
-            {{action "deleteItem"}}>{{partial "icons/trash"}}</button>
+    {{#if childrenPath}}
+      {{#link-to "index" (query-params path=childrenPath) class="button" title="Browse children"}}
+        {{partial "icons/sitemap"}}
+      {{/link-to}}
+    {{/if}}
+    {{#if canOpenInAtomic}}
+      <button type="button" title="Open resource in Atomic" {{action "openInAtomic"}}>{{partial "icons/share"}}</button>
+    {{/if}}
+    {{#if canDelete}}
+      <button class="delete" title="Delete" {{action "deleteItem"}}>{{partial "icons/trash"}}</button>
+    {{/if}}
   </nav>
 </header>
 

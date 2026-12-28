@@ -18,6 +18,16 @@
 .source-link {
   margin-top: 2rem;
   font-size: 0.85rem;
+
+  button, button:hover, button:active {
+    background: none;
+    border: 0;
+    color: LinkText;
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    text-decoration: underline;
+  }
 }
 
 // .index #remotestorage-widget {

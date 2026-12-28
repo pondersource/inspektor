@@ -2,10 +2,18 @@
 'use strict';
 
 const EmberApp = require('ember-cli/lib/broccoli/ember-app');
+const mergeTrees = require('ember-cli/lib/broccoli/merge-trees');
 const { ProvidePlugin } = require('webpack');
 
 module.exports = function(defaults) {
+  const atomic = process.env.INSPEKTOR_ATOMIC === 'true';
+  const atomicOptions = atomic ? {
+    autoRun: false,
+    fingerprint: { enabled: false },
+    trees: { app: mergeTrees(['app', 'drive/app'], { overwrite: true }) },
+  } : {};
   let app = new EmberApp(defaults, {
+    ...atomicOptions,
     autoImport: {
       webpack: {
         // The JSON tree editor uses Node's util API via its browser polyfill.
