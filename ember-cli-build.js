@@ -4,10 +4,14 @@
 const EmberApp = require('ember-cli/lib/broccoli/ember-app');
 const { ProvidePlugin } = require('webpack');
 
+// The browser tests replace rs.js, see acceptance/rs-stub/README.md.
+const alias = process.env.RS_STUB ? { remotestoragejs$: require.resolve('./acceptance/rs-stub/index.mjs') } : {};
+
 module.exports = function(defaults) {
   let app = new EmberApp(defaults, {
     autoImport: {
       webpack: {
+        resolve: { alias },
         // The JSON tree editor uses Node's util API via its browser polyfill.
         plugins: [new ProvidePlugin({ process: 'process/browser' })]
       }
