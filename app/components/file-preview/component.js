@@ -4,6 +4,7 @@ import { computed, observer } from '@ember/object';
 import { alias, not, or } from '@ember/object/computed';
 import { scheduleOnce } from '@ember/runloop';
 import JSONTreeView from 'json-tree-view';
+import simpleContentType from 'inspektor/utils/simple-content-type';
 
 export default Component.extend({
 
@@ -62,25 +63,74 @@ export default Component.extend({
       const storage = this.get('storage');
       const isMedia = this.get('isMedia');
       const file = isMedia
-        ? await storage.fetchMedia(path, this.get('type'))
+        ? { data: await storage.fetchMedia(path, this.get('type')) }
         : await storage.get('client').getFile(path);
       if (this.isDestroying || this.previewPath !== path) { return; }
-      if (isMedia) {
-        this.set('objectURL', window.URL.createObjectURL(file));
-      } else {
-        // Dropbox's rs.js adapter already parses JSON download responses.
-        // Keep the preview's source text consistent with other backends.
-        this.set('fileContent', this.get('isJSON') && typeof file.data !== 'string'
-          ? JSON.stringify(file.data, null, 2)
-          : file.data);
-      }
-
+      this.showFile(file);
       this.set('fileLoaded', true);
     } catch (error) {
       if (this.isDestroying || this.previewPath !== path) { return; }
       this.set('loadFailed', true);
       console.error(error);
     }
+  },
+
+  showFile({ data, revision }) {
+    this.set('metaData.revision', revision);
+    this.revokeObjectURL();
+    if (this.get('isMedia')) {
+      this.set('objectURL', window.URL.createObjectURL(data));
+    } else {
+      // Dropbox's rs.js adapter already parses JSON download responses.
+      // Keep the preview's source text consistent with other backends.
+      this.set('fileContent', this.get('isJSON') && typeof data !== 'string'
+        ? JSON.stringify(data, null, 2)
+        : data);
+    }
+  },
+
+  didInsertElement() {
+    this._super(...arguments);
+    this.stopFollowing = this.get('storage').follow(() => this.showChanges());
+  },
+
+  /** Whether the tree has changes that are not saved yet. */
+  hasEdits() {
+    const view = this.get('showEditor') && this.get('jsonTreeView');
+    return !!view && (JSON.stringify(view.value) !== this.renderedValue ||
+      !!this.element.querySelector('[contenteditable]'));
+  },
+
+  /** Shows the open file as it is on the storage now. An edit stays, and is compared when it is saved. */
+  async showChanges() {
+    const path = this.previewPath;
+    // Files without a preview are not read, and only have the revision of the listing
+    const shownRevision = () => this.get('metaData.revision') || this.get('metaData.etag');
+    const revision = shownRevision();
+    const isIdle = () => !this.isDestroying && this.previewPath === path && shownRevision() === revision &&
+      this.get('fileLoaded') && !this.get('uploadingChanges') && !this.hasEdits();
+    if (!isIdle()) { return; }
+
+    const file = await this.get('storage').getNewerFile(path, revision);
+    if (file && isIdle()) { this.showVersion(file); }
+  },
+
+  showVersion(file) {
+    if (file.deleted) {
+      this.get('onDeleted')();
+      return;
+    }
+
+    const { contentType, revision } = file;
+    if (contentType) {
+      this.set('metaData.type', simpleContentType(contentType));
+      this.set('metaData.isBinary', this.get('storage').isBinary(contentType));
+    }
+    this.set('metaData.hasInvalidJSON', false);
+    this.showFile(this.get('isMedia') ? { data: new Blob([file.data], { type: this.get('type') }), revision } : file);
+    this.set('metaData.etag', revision);
+    this.set('metaData.size', new Blob([this.get('isBinary') ? file.data : this.get('fileContent')]).size);
+    scheduleOnce('afterRender', this, 'renderJsonTree');
   },
 
   revokeObjectURL() {
@@ -92,6 +142,7 @@ export default Component.extend({
   },
 
   willDestroyElement() {
+    this.stopFollowing?.();
     this.revokeObjectURL();
     this._super(...arguments);
   },
@@ -120,7 +171,14 @@ export default Component.extend({
     if (this.isDestroying || this.isDestroyed) return;
     const containerElement = this.element && this.element.querySelector('#json-tree-view');
     if (!containerElement) return;
-    let value = JSON.parse(this.get('fileContent'));
+    let value;
+    try {
+      value = JSON.parse(this.get('fileContent'));
+    } catch (error) {
+      // Show it as text
+      this.setProperties({ showEditor: false, 'metaData.hasInvalidJSON': true });
+      return;
+    }
 
     let view = new JSONTreeView('content', value);
     // this.attachJsonTreeEventHandlers(view);
@@ -136,6 +194,7 @@ export default Component.extend({
     view.readonly = this.get('hideEditor');
 
     this.set('jsonTreeView', view);
+    this.renderedValue = JSON.stringify(view.value);
   },
 
   attachJsonTreeEventHandlers (view) {
@@ -180,27 +239,39 @@ export default Component.extend({
 
   actions: {
 
-    saveChanges () {
+    async saveChanges () {
       const path = this.get('metaData.path');
 
       if (this.get('isJSON') && this.get('jsonShowTree')) {
         const content = JSON.stringify(this.get('jsonTreeView.value'));
         this.set('uploadingChanges', true);
 
-        this.get('storage.client')
-            .storeFile('application/json', path, content)
-            .then(etag => {
-              this.setProperties({
-                'metaData.etag': etag,
-                fileContent: content,
-                showEditor: false
-              });
-            }).catch(err => {
-              alert('Failed to update the file. Check the console for more info.');
-              console.error(err);
-            }).finally(() => {
-              this.set('uploadingChanges', false);
+        const isOpen = () => !this.isDestroying && this.previewPath === path;
+        const storage = this.get('storage');
+        try {
+          const { revision, theirs } = await storage.saveFile(path, 'application/json', content, {
+            revision: this.get('metaData.revision')
+          });
+          // Without a revision, the storage has to be asked which version it has now
+          const newer = theirs || (revision ? null : await storage.getNewerFile(path).catch(() => null));
+          if (!isOpen()) { return; }
+          if (newer) {
+            this.showVersion(newer);
+          } else {
+            this.setProperties({
+              'metaData.etag': revision,
+              'metaData.revision': revision,
+              'metaData.size': new Blob([content]).size,
+              fileContent: content
             });
+          }
+          if (!this.isDestroying) { this.set('showEditor', false); }
+        } catch (err) {
+          alert('Failed to update the file. Check the console for more info.');
+          console.error(err);
+        } finally {
+          if (!this.isDestroying) { this.set('uploadingChanges', false); }
+        }
       } else {
         console.warn('not implemented');
       }

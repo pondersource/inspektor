@@ -16,9 +16,10 @@ export default Component.extend({
 
     let dirs = currentDirPath.split('/')
                              .reject(i => isEmpty(i));
+    let path = '';
 
     dirs.forEach(dirname => {
-      let path = currentDirPath.match(`(.*${dirname})/`)[0];
+      path += dirname + '/';
 
       linkItems.pushObject(EmberObject.create({
         name: dirname,

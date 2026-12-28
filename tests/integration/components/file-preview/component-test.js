@@ -9,7 +9,8 @@ module('Integration | Component | file preview', function(hooks) {
 
   test('it loads and renders text', async function(assert) {
     this.owner.register('service:storage', Service.extend({
-      client: { getFile: async () => ({ data: 'preview fixture' }) }
+      client: { getFile: async () => ({ data: 'preview fixture' }) },
+      follow: () => () => {}
     }));
     this.set('metaData', { path: 'example.txt', type: 'text/plain', isBinary: false });
 
@@ -22,13 +23,14 @@ module('Integration | Component | file preview', function(hooks) {
     const value = { title: 'Dropbox fixture' };
     this.owner.register('service:storage', Service.extend({
       client: {
-        getFile: async () => ({ data: value, contentType: 'application/json' }),
-        storeFile: async (type, path, content) => {
-          assert.equal(type, 'application/json');
-          assert.deepEqual(JSON.parse(content), value);
-          return 'new-revision';
-        }
-      }
+        getFile: async () => ({ data: value, contentType: 'application/json' })
+      },
+      saveFile: async (path, type, content) => {
+        assert.equal(type, 'application/json');
+        assert.deepEqual(JSON.parse(content), value);
+        return { revision: 'new-revision' };
+      },
+      follow: () => () => {}
     }));
     this.set('metaData', { path: 'bookmarks/archive/id', type: 'application/json', isBinary: false });
     this.set('editing', false);

@@ -4,8 +4,8 @@
 const EmberApp = require('ember-cli/lib/broccoli/ember-app');
 const { ProvidePlugin } = require('webpack');
 
-// The browser tests replace rs.js, see acceptance/rs-stub/README.md.
-const alias = process.env.RS_STUB ? { remotestoragejs$: require.resolve('./acceptance/rs-stub/index.mjs') } : {};
+// The browser tests replace rs.js, see acceptance/uncached-stub.mjs.
+const alias = process.env.RS_STUB ? { remotestoragejs$: require.resolve('./acceptance/uncached-stub.mjs') } : {};
 
 module.exports = function(defaults) {
   let app = new EmberApp(defaults, {
