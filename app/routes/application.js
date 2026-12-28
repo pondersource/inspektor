@@ -4,9 +4,18 @@ import BodyClassMixin from 'ember-body-class/mixins/body-class';
 
 export default Route.extend(BodyClassMixin, {
 
+  router: service(),
   storage: service(),
 
   beforeModel () {
+    // Atomic connects without a page redirect, so nothing reloads the
+    // connect route and its beforeModel hook
+    this.get('storage.rs').on('connected', () => {
+      if (this.get('router.currentRouteName') === 'connect') {
+        this.transitionTo('index');
+      }
+    });
+
     this.get('storage.rs').on('error', (error) => {
       console.debug('rs.on error', error);
       if (error.name === 'Unauthorized') {
