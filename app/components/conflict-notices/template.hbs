@@ -1,0 +1,9 @@
+{{#each storage.conflicts as |conflict|}}
+  <div class="conflict">
+    <p>{{conflict.message}}</p>
+    {{#if conflict.mine}}
+      <button {{action "useMyVersion" conflict}} class="primary">Use my version</button>
+    {{/if}}
+    <button {{action "close" conflict}} class="close" aria-label="Close">&times;</button>
+  </div>
+{{/each}}

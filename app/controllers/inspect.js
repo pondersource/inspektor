@@ -20,8 +20,9 @@ export default Controller.extend({
   documentShowEditor: false,
   documentHideEditor: computed.not('documentShowEditor'),
 
-  documentIsJSON: computed('model.documentMetaData.type', function(){
+  documentIsJSON: computed('model.documentMetaData.{type,hasInvalidJSON}', function(){
     if (isEmpty(this.get('model.documentMetaData'))) { return false; }
+    if (this.get('model.documentMetaData.hasInvalidJSON')) { return false; }
 
     return !!this.get('model.documentMetaData.type').match(/application\/json/i);
   }),
@@ -58,16 +59,29 @@ export default Controller.extend({
       this.toggleProperty('metadataHidden');
     },
 
-    deleteItem () {
-      if (window.confirm('Delete?')) {
-        this.get('storage.client')
-            .remove(this.get('path')).then(() => {
-              this.transitionToRoute('index', {
-                queryParams: {
-                  path: this.get('currentDirPath') || null
-                }
-              });
-            });
+    showFolder () {
+      this.transitionToRoute('index', {
+        queryParams: {
+          path: this.get('currentDirPath') || null
+        }
+      });
+    },
+
+    async deleteItem () {
+      if (!window.confirm('Delete?')) { return; }
+
+      const storage = this.get('storage');
+      const metaData = this.get('model.documentMetaData');
+      try {
+        const { theirs } = await storage.removeFile(metaData.path, { revision: metaData.revision });
+        if (theirs) {
+          await storage.checkForChanges();
+        } else if (this.get('model.documentMetaData') === metaData) {
+          this.send('showFolder');
+        }
+      } catch (error) {
+        alert('Failed to delete the file. Check the console for more info.');
+        console.error(error);
       }
     }
 

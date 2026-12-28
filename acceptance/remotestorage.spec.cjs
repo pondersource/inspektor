@@ -69,3 +69,34 @@ test('says so when a change cannot be saved, and saves it when the network is ba
   await expect(title(page)).toHaveText('After');
   expect(await (await send('GET', '/notes/a.json')).json()).toEqual({ title: 'After' });
 });
+
+test('an edit that was made offline loses from a change on another device, and can be put back', async ({ page, request }) => {
+  const send = await open(page, request);
+  await send('PUT', '/notes/a.json', JSON.stringify({ title: 'Before' }), 'application/json');
+  await page.goto('/inspect?path=notes/a.json');
+  await expect(title(page)).toHaveText('Before');
+  await send('PUT', '/notes/a.json', JSON.stringify({ title: 'Seen' }), 'application/json');
+  await expect(title(page)).toHaveText('Seen', { timeout: 20_000 });
+
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Edit JSON' }).click();
+  await title(page).dblclick();
+  await page.keyboard.type('Mine');
+  await page.keyboard.press('Enter');
+  await send('PUT', '/notes/a.json', JSON.stringify({ title: 'Theirs' }), 'application/json');
+  await page.context().setOffline(false);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  const notice = page.getByRole('status');
+  await expect(notice).toContainText('"a.json" was also changed on another device. That version is shown now.');
+  await expect(title(page)).toHaveText('Theirs');
+  expect(await (await send('GET', '/notes/a.json')).json()).toEqual({ title: 'Theirs' });
+
+  await notice.getByRole('button', { name: 'Use my version' }).click();
+  await expect(title(page)).toHaveText('Mine');
+  await expect(notice).toHaveText('');
+  expect(await (await send('GET', '/notes/a.json')).json()).toEqual({ title: 'Mine' });
+
+  await send('DELETE', '/notes/a.json');
+  await expect(page).toHaveURL(url => !url.pathname.startsWith('/inspect'), { timeout: 20_000 });
+});

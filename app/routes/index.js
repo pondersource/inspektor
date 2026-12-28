@@ -13,6 +13,34 @@ export default Route.extend({
     }
   },
 
+  activate() {
+    this._super(...arguments);
+    this.stopFollowing = this.get('storage').follow(() => this.showChanges());
+  },
+
+  deactivate() {
+    this._super(...arguments);
+    this.stopFollowing();
+  },
+
+  /** Shows the open folder as it is on the storage now. */
+  async showChanges() {
+    const { controller, storage } = this;
+    const model = controller.get('model');
+    const items = model ? model.currentListing : storage.get('rootListing');
+    if (!items) { return; }
+
+    const newItems = await storage.fetchNewerListing(model ? model.currentDirPath : '', items);
+    if (!newItems || controller.get('model') !== model || !storage.get('connected')) { return; }
+    if (!model) {
+      storage.set('rootListing', newItems.sortBy('name'));
+    } else if (isEmpty(newItems)) {
+      this.transitionTo('index', { queryParams: { path: controller.get('parentDir') } });
+    } else {
+      controller.set('model', { currentListing: newItems, currentDirPath: model.currentDirPath });
+    }
+  },
+
   beforeModel() {
     return this.get('storage').waitForConnectionState().then(() => {
       if (this.get('storage.disconnected')) {
@@ -22,9 +50,10 @@ export default Route.extend({
   },
 
   model(params) {
-    let path = params.path;
+    // Home links to a single slash
+    let path = (params.path || '').replace(/^\/+/, '');
 
-    if (isEmpty(params.path)) { return null; }
+    if (isEmpty(path)) { return null; }
 
     if (path.substr(-1) !== '/') { path += '/'; }
 

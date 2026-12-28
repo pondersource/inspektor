@@ -23,7 +23,8 @@ export default Route.extend({
     }
   },
 
-  async model({ path }) {
+  async model(params) {
+    const path = params.path.replace(/^\/+/, '');
     const split = path.lastIndexOf('/') + 1;
     const parentDirPath = path.slice(0, split);
     const listing = await this.get('storage').fetchListing(parentDirPath);

@@ -14,10 +14,14 @@ const row = (page, name) => rows(page).filter({ has: page.getByText(name, { exac
 const category = (page, name) => page.getByRole('complementary').getByRole('link', { name, exact: true });
 const breadcrumb = (page, name) => page.locator('.breadcrumb-nav').getByRole('link', { name, exact: true });
 const preview = page => page.locator('.file-preview');
+const notices = page => page.getByRole('status');
 const details = page => page.locator('.meta');
 /** The value of one field in the tree view of a JSON document. */
 const value = (page, name) => preview(page).locator('.jsonView')
   .filter({ has: page.locator(':scope > .name').getByText(name, { exact: true }) }).last().locator(':scope > .value');
+
+/** The app looks for changes every 10 seconds. */
+const atNextCheck = { timeout: 20_000 };
 
 async function change(page, name, text) {
   await value(page, name).dblclick();
@@ -162,6 +166,92 @@ test('a folder that is opened again shows what other apps changed', async ({ pag
   await expect(preview(page)).toHaveText('New A');
 });
 
+test('an open file and an open folder show what another device changed', async ({ page, storage, newDevice }) => {
+  await storage.write('/notes/shopping', note);
+  await storage.write('/notes/a.txt', 'A');
+  await page.goto('/inspect?path=notes/shopping');
+  await expect(value(page, 'title')).toHaveText('Shopping');
+  const folder = await newDevice();
+  await folder.goto('/?path=notes/');
+  await expect(names(folder)).toHaveText(['a.txt', 'shopping']);
+  const root = await newDevice();
+  await root.goto('/');
+  await expect(names(root)).toHaveText(['notes/']);
+
+  await storage.write('/notes/shopping', { ...note, title: 'Groceries' });
+  await storage.write('/notes/b.txt', 'B');
+  await storage.write('/work/c.txt', 'C');
+  await expect(value(page, 'title')).toHaveText('Groceries', atNextCheck);
+  await expect(names(folder)).toHaveText(['a.txt', 'b.txt', 'shopping'], atNextCheck);
+  await expect(names(root)).toHaveText(['notes/', 'work/'], atNextCheck);
+
+  await storage.remove('/notes/shopping');
+  await expect(names(page)).toHaveText(['a.txt', 'b.txt'], atNextCheck);
+  await expect(names(folder)).toHaveText(['a.txt', 'b.txt'], atNextCheck);
+  await expect(notices(page)).toHaveText('');
+});
+
+test('shows the version of another device when it changed the same file, and can put back the edit', async ({ page, storage, newDevice }) => {
+  await storage.write('/notes/shopping', note);
+  const theirs = { ...note, title: 'Theirs' };
+  const mine = { ...note, title: 'Mine' };
+  await page.goto('/inspect?path=notes/shopping');
+  const other = await newDevice();
+  await other.goto('/inspect?path=notes/shopping');
+
+  await page.getByRole('button', { name: 'Edit JSON' }).click();
+  await change(page, 'title', 'Mine');
+  await storage.write('/notes/shopping', theirs);
+  await expect(value(other, 'title')).toHaveText('Theirs', atNextCheck);
+  await expect(value(page, 'title')).toHaveText('Mine');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect(notices(page)).toContainText('"shopping" was also changed on another device. That version is shown now.');
+  await expect(value(page, 'title')).toHaveText('Theirs');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+  expect(storage.json('/notes/shopping')).toEqual(theirs);
+
+  await notices(page).getByRole('button', { name: 'Use my version' }).click();
+  await expect(value(page, 'title')).toHaveText('Mine');
+  await expect(notices(page)).toHaveText('');
+  expect(storage.json('/notes/shopping')).toEqual(mine);
+  await expect(value(other, 'title')).toHaveText('Mine', atNextCheck);
+});
+
+test('an edit of a file that was deleted elsewhere can be put back', async ({ page, storage }) => {
+  await storage.write('/notes/shopping', note);
+  await storage.write('/notes/a.txt', 'A');
+  await page.goto('/inspect?path=notes/shopping');
+  await page.getByRole('button', { name: 'Edit JSON' }).click();
+  await change(page, 'title', 'Mine');
+  await storage.remove('/notes/shopping');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect(notices(page)).toContainText('"shopping" was deleted on another device.');
+  await expect(names(page)).toHaveText(['a.txt']);
+  expect(storage.paths()).toEqual(['/notes/a.txt']);
+  await notices(page).getByRole('button', { name: 'Use my version' }).click();
+  await expect(names(page)).toHaveText(['a.txt', 'shopping']);
+  expect(storage.json('/notes/shopping')).toEqual({ ...note, title: 'Mine' });
+});
+
+test('a file that changed elsewhere is not deleted before it was seen', async ({ page, storage }) => {
+  await storage.write('/notes/shopping', note);
+  await page.goto('/inspect?path=notes/shopping');
+  await expect(value(page, 'title')).toHaveText('Shopping');
+  await storage.write('/notes/shopping', { ...note, title: 'Theirs' });
+  const remove = page.getByRole('button', { name: 'Delete', exact: true });
+  await answer(page, 'accept', () => remove.click());
+
+  await expect(notices(page)).toContainText('"shopping" was changed on another device, so it was not deleted.');
+  await expect(notices(page).getByRole('button', { name: 'Use my version' })).toHaveCount(0);
+  await expect(value(page, 'title')).toHaveText('Theirs');
+  await notices(page).getByRole('button', { name: 'Close' }).click();
+  await expect(notices(page)).toHaveText('');
+  await answer(page, 'accept', () => remove.click());
+  await expect.poll(() => storage.paths()).toEqual([]);
+});
+
 test('asks to connect again when the access was withdrawn', async ({ page, storage }) => {
   await storage.write('/notes/a.txt', 'A');
   await page.goto('/');
@@ -173,16 +263,14 @@ test('asks to connect again when the access was withdrawn', async ({ page, stora
   await expect(category(page, 'notes')).toHaveCount(0);
 });
 
-// The link of a folder goes to the deepest folder that has the same name.
-test.fixme('the way back up works when a folder has the name of its parent', async ({ page, storage }) => {
+test('the way back up works when a folder has the name of its parent', async ({ page, storage }) => {
   await storage.write('/notes/2026/notes/a.txt', 'A');
   await page.goto('/?path=notes/2026/notes/');
   await breadcrumb(page, 'notes').first().click();
   await expect(names(page)).toHaveText(['2026/']);
 });
 
-// The name is used as a regular expression, so a name with a plus sign or a bracket breaks the page.
-test.fixme('opens a folder with a plus sign in its name', async ({ page, storage }) => {
+test('opens a folder with a plus sign in its name', async ({ page, storage }) => {
   await storage.write('/notes/C++/a.txt', 'A');
   await page.goto('/?path=notes/');
   await row(page, 'C++/').click();
@@ -190,8 +278,7 @@ test.fixme('opens a folder with a plus sign in its name', async ({ page, storage
   await expect(breadcrumb(page, 'C++')).toBeVisible();
 });
 
-// Paths start with a slash after going to Home, and the app then does not see that a file is public.
-test.fixme('a public file has its link when it is reached from Home', async ({ page, storage }) => {
+test('a public file has its link when it is reached from Home', async ({ page, storage }) => {
   await storage.write('/public/a.txt', 'A');
   await page.goto('/');
   await breadcrumb(page, 'Home').click();
@@ -201,11 +288,11 @@ test.fixme('a public file has its link when it is reached from Home', async ({ p
   await expect(page.getByRole('link', { name: 'Open document in new tab' })).toBeVisible();
 });
 
-// The error is not caught, and the page stays empty.
-test.fixme('a document that says it is JSON but is not still shows its text', async ({ page, storage }) => {
+test('a document that says it is JSON but is not still shows its text', async ({ page, storage }) => {
   await storage.write('/notes/broken.json', '{"title": ', 'application/json');
   await page.goto('/inspect?path=notes/broken.json');
   await expect(preview(page)).toContainText('{"title":');
+  await expect(page.getByRole('button', { name: 'Edit JSON' })).toHaveCount(0);
 });
 
 test.describe('without a connection', () => {
